@@ -1,6 +1,7 @@
 node_modules/
 dist/
 package-lock.json
+supabase/.temp/
 .DS_Store
 Thumbs.db
 *.log
