@@ -1,8 +1,20 @@
 const CACHE_PREFIX = 'galaxy-tree-mediapipe-';
-export const CACHE_NAME = 'galaxy-tree-mediapipe-v0.10.35';
+export const CACHE_NAME = 'galaxy-tree-mediapipe-v0.10.35-m1';
 
-export const WASM_BASE_URL = './mediapipe/wasm';
-export const MODEL_URL = './mediapipe/hand_landmarker.task';
+// 多源顺序回退：国内镜像优先，同源自托管兜底
+export const WASM_BASE_URLS = [
+  'https://registry.npmmirror.com/@mediapipe/tasks-vision/0.10.35/files/wasm',
+  'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35/wasm',
+  './mediapipe/wasm',
+];
+export const MODEL_URLS = [
+  'https://cdn.jsdelivr.net/gh/zwxll/galaxy-christmas-tree@main/public/mediapipe/hand_landmarker.task',
+  './mediapipe/hand_landmarker.task',
+];
+
+// 兼容原有导出名
+export const WASM_BASE_URL = WASM_BASE_URLS[0];
+export const MODEL_URL = MODEL_URLS[0];
 
 export const EXPECTED_BYTES = {
   'vision_wasm_internal.js': 322_044,
@@ -80,7 +92,7 @@ async function readResponseBytes(response, { expectedBytes = 0, onChunk } = {}) 
   return combined;
 }
 
-async function fetchAsset(url, { fetchFn, timeoutMs = 25_000, expectedBytes = 0, minBytes = 1, onChunk }) {
+async function fetchAsset(url, { fetchFn, timeoutMs = 45_000, expectedBytes = 0, minBytes = 1, onChunk }) {
   if (typeof fetchFn !== 'function') {
     throw new Error('当前环境不支持网络请求');
   }
@@ -104,10 +116,23 @@ async function fetchAsset(url, { fetchFn, timeoutMs = 25_000, expectedBytes = 0,
   }
 }
 
+async function fetchFirstOk(urls, options) {
+  let lastError = null;
+  for (const url of urls) {
+    try {
+      return await fetchAsset(url, options);
+    } catch (error) {
+      lastError = error;
+      console.warn('[mediapipe] 资源源不可用，尝试下一个：', url, error?.message);
+    }
+  }
+  throw lastError || new Error('全部资源源均不可用');
+}
+
 export function createMediaPipeAssetLoader({
   fetchFn = globalThis.fetch?.bind(globalThis),
   cacheStorage = globalThis.caches,
-  timeoutMs = 25_000,
+  timeoutMs = 45_000,
 } = {}) {
   const memory = new Map();
   const inflight = new Map();
@@ -116,6 +141,7 @@ export function createMediaPipeAssetLoader({
   async function loadAsset({
     cacheKey,
     url,
+    urls,
     expectedBytes = 0,
     minBytes = 1,
     contentType = 'application/octet-stream',
@@ -170,7 +196,8 @@ export function createMediaPipeAssetLoader({
         }
       }
 
-      const bytes = await fetchAsset(url, {
+      const candidates = Array.isArray(urls) && urls.length ? urls : [url];
+      const bytes = await fetchFirstOk(candidates, {
         fetchFn,
         timeoutMs,
         expectedBytes,
@@ -252,7 +279,7 @@ export function createMediaPipeAssetLoader({
         0,
         loadAsset({
           cacheKey: loaderFile,
-          url: `${WASM_BASE_URL}/${loaderFile}`,
+          urls: WASM_BASE_URLS.map((base) => `${base}/${loaderFile}`),
           expectedBytes: slots[0].total,
           minBytes: MIN_BYTES.loader,
           contentType: 'application/javascript',
@@ -263,7 +290,7 @@ export function createMediaPipeAssetLoader({
         1,
         loadAsset({
           cacheKey: wasmFile,
-          url: `${WASM_BASE_URL}/${wasmFile}`,
+          urls: WASM_BASE_URLS.map((base) => `${base}/${wasmFile}`),
           expectedBytes: slots[1].total,
           minBytes: MIN_BYTES.wasm,
           contentType: 'application/wasm',
@@ -274,7 +301,7 @@ export function createMediaPipeAssetLoader({
         2,
         loadAsset({
           cacheKey: 'hand_landmarker.task',
-          url: MODEL_URL,
+          urls: MODEL_URLS,
           expectedBytes: slots[2].total,
           minBytes: MIN_BYTES.model,
           contentType: 'application/octet-stream',
