@@ -2,6 +2,7 @@ import {
   MAX_SHARE_PHOTOS, createTreeShare, requestTreeShare, treeShareIdentity, treeShareUrl,
 } from '../storage/TreeShare.js';
 import { renderTreeSharePoster } from './TreeSharePoster.js';
+import { SHARE_ENABLED } from '../config/supabase.js';
 
 const SHARER_NAME_KEY = 'galaxy_tree_sharer_name';
 
@@ -142,8 +143,15 @@ export class TreeShareDialog {
     this.dialog.addEventListener('cancel', (event) => {
       if (this.closeButton.disabled) event.preventDefault();
     });
-    document.getElementById('btn-tree-share').addEventListener('click', () => this.selectPhotos());
-    document.getElementById('btn-tree-share-manage').addEventListener('click', () => {
+    const shareButton = document.getElementById('btn-tree-share');
+    const manageButton = document.getElementById('btn-tree-share-manage');
+    if (!SHARE_ENABLED) {
+      shareButton.classList.add('hidden');
+      manageButton.classList.add('hidden');
+      return;
+    }
+    shareButton.addEventListener('click', () => this.selectPhotos());
+    manageButton.addEventListener('click', () => {
       this.open('管理分享');
       this.manage();
     });

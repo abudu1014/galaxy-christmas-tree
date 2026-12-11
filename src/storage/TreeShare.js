@@ -1,4 +1,4 @@
-import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from '../config/supabase.js';
+import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, SHARE_ENABLED } from '../config/supabase.js';
 import { normalizeImageFile } from './PhotoStore.js';
 
 export const MAX_SHARE_PHOTOS = 25;
@@ -31,6 +31,9 @@ export function treeShareIdentity(storage = localStorage) {
 }
 
 export async function requestTreeShare(input) {
+  if (!SHARE_ENABLED) {
+    throw new Error('这份部署没有配置云端分享后端，分享功能已关闭');
+  }
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 45_000);
   try {
